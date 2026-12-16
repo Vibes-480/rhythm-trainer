@@ -34,6 +34,18 @@ export const DEFAULT_SETTINGS = {
   sound: 'snare',
   click: true,
   clickSound: 'recorded',
+  exercise: 'off', // 'off' = random rhythms, otherwise a key of EXERCISES
+};
+
+// Sticking exercises: every subdivision is played, with the sticking (and its
+// accents) repeating through the bars. The cycle runs on across bar lines, so
+// odd groups (3, 5) shift against the beat like they do on the kit.
+export const EXERCISES = {
+  singles: { name: 'Singles', sticking: 'RL', accents: [] },
+  doubles: { name: 'Doubles', sticking: 'RRLL', accents: [] },
+  paradiddles: { name: 'Paradiddles', sticking: 'RLRRLRLL', accents: [0, 4] },
+  groups3: { name: 'Groups of 3', sticking: 'RLL', accents: [0] },
+  groups5: { name: 'Groups of 5', sticking: 'RLRLL', accents: [0] },
 };
 
 export function parseTimeSig(ts) {
@@ -182,7 +194,52 @@ function makeBar(settings, rng) {
   return { num, den, beats: num, groups };
 }
 
+// Notes in one bar of an exercise (every slot is played).
+function exerciseBar(settings) {
+  const { num, den } = parseTimeSig(settings.timeSig);
+  const sixteenth = settings.subdivision === '16th';
+  const groups = [];
+  let beat = 0;
+  for (const len of groupingFor(settings.timeSig)) {
+    const per = den === 8 ? (sixteenth ? 2 : 1) * len : sixteenth ? 4 : 2;
+    const slots = Array(per).fill(1);
+    groups.push({
+      kind: 'straight', res: sixteenth ? 16 : 8, startBeat: beat, lengthBeats: len,
+      slotBeats: len / per, slots,
+    });
+    beat += len;
+  }
+  return { num, den, beats: num, groups };
+}
+
+// Bars of a sticking exercise. Enough bars are made for the sticking to come
+// back round to the start of bar 1, so looping never breaks the pattern.
+export function generateExercise(settings) {
+  const ex = EXERCISES[settings.exercise];
+  const template = exerciseBar(settings);
+  const perBar = template.groups.reduce((n, g) => n + g.slots.length, 0);
+  const len = ex.sticking.length;
+  let cycle = 1;
+  while ((cycle * perBar) % len) cycle++;
+  const count = cycle * Math.ceil(Math.max(1, settings.bars) / cycle);
+  const bars = [];
+  let n = 0;
+  for (let b = 0; b < count; b++) {
+    const bar = exerciseBar(settings);
+    bar.groups.forEach((g) => {
+      g.sticking = g.slots.map((_, i) => ex.sticking[(n + i) % len]);
+      g.accent = g.slots.map((_, i) => ex.accents.includes((n + i) % len));
+      g.ghost = g.slots.map(() => false);
+      n += g.slots.length;
+      g.key = `${groupKey(g)}:${g.sticking.join('')}`;
+    });
+    bars.push(bar);
+  }
+  return bars;
+}
+
 export function generateRhythm(settings, rng = Math.random, prev = null) {
+  if (settings.exercise && EXERCISES[settings.exercise]) return generateExercise(settings);
   const bars = [];
   for (let i = 0; i < settings.bars; i++) bars.push(generateBar(settings, rng, bars[i - 1] || prev));
   return bars;
@@ -242,7 +299,7 @@ export function groupSegments(group, den) {
     const first = pieces.shift();
     segments.push({
       duration: DUR16[first][0], dots: DUR16[first][1], rest: false, slot: h, len16: first,
-      ghost: group.ghost?.[h], accent: group.accent?.[h],
+      ghost: group.ghost?.[h], accent: group.accent?.[h], sticking: group.sticking?.[h],
     });
     pieces.forEach((l) => segments.push({ duration: DUR16[l][0], dots: DUR16[l][1], rest: true, slot: -1, len16: l }));
   });

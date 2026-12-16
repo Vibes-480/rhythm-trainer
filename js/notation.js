@@ -16,6 +16,19 @@ function drawTimeSig(ctx, x, lineY, bar) {
   ctx.restore();
 }
 
+// Sticking letters (R/L) centred under each note head.
+function drawSticking(ctx, notes, lineY) {
+  ctx.save();
+  ctx.setFont('Arial, sans-serif', 13, 'bold');
+  for (const n of notes) {
+    const t = n._seg?.sticking;
+    if (!t || n._seg.rest) continue;
+    const x = n.getAbsoluteX() + n.getGlyphWidth() / 2 - ctx.measureText(t).width / 2;
+    ctx.fillText(t, x, lineY + 26);
+  }
+  ctx.restore();
+}
+
 function buildGroupNotes(group, den, gi, barIndex, noteMap) {
   const { StaveNote, Dot, Articulation, Tuplet, Beam, Modifier } = VF();
   const { segments, tuplet } = groupSegments(group, den);
@@ -77,6 +90,8 @@ export function barMinWidth(bar) {
 export function renderRow(el, bars, { width, firstBarIndex = 0, showTimeSig = false, height = 112, scale = 1 } = {}) {
   const { Renderer, Stave, Voice, Formatter } = VF();
   el.innerHTML = '';
+  // Room under the notes for sticking letters (R/L).
+  if (bars.some((b) => b.groups.some((g) => g.sticking))) height += 14;
   const tsWidth = showTimeSig ? 30 : 0;
   // Draw at least as wide as the notes need, then scale the SVG down to fit,
   // so very dense bars (e.g. 12/8 in 16ths on a phone) never collide.
@@ -111,6 +126,7 @@ export function renderRow(el, bars, { width, firstBarIndex = 0, showTimeSig = fa
     voice.draw(ctx, stave);
     beams.forEach((b) => b.setContext(ctx).draw());
     tuplets.forEach((t) => t.setContext(ctx).draw());
+    drawSticking(ctx, all, stave.getYForLine(0));
     x += w;
     // A one-line stave draws zero-height bar lines, so mark where this bar ends
     // when another bar follows on the same row (the row edges mark the outer ends).

@@ -189,3 +189,38 @@ test('a bar is never an exact copy of the bar before it, and repeated beats are 
   // Without the re-roll about 40% of beats repeat the one before at complexity 1.
   assert.ok(sameBeat / beats < 0.32, `${(100 * sameBeat / beats).toFixed(1)}% repeated beats`);
 });
+
+test('sticking exercises fill every slot and loop cleanly', async () => {
+  const { EXERCISES, generateRhythm } = await import('../js/rhythm.js');
+  for (const [key, ex] of Object.entries(EXERCISES)) {
+    for (const timeSig of TIME_SIGNATURES) {
+      for (const subdivision of ['8th', '16th']) {
+        for (const bars of [1, 2, 4, 8]) {
+          const settings = { ...DEFAULT_SETTINGS, exercise: key, timeSig, subdivision, bars, triplets: true };
+          const rhythm = generateRhythm(settings);
+          assert.ok(rhythm.length >= bars && rhythm.length <= Math.max(bars, ex.sticking.length) * 2);
+          const sticks = [];
+          for (const bar of rhythm) {
+            let total = 0;
+            for (const g of bar.groups) {
+              assert.ok(g.slots.every(Boolean));
+              const { segments, tuplet } = groupSegments(g, bar.den);
+              total += segmentsBeats(segments, tuplet, bar.den);
+              assert.equal(segments.filter((s) => !s.rest).length, g.slots.length);
+              sticks.push(...g.sticking);
+            }
+            assert.ok(Math.abs(total - bar.beats) < 1e-9);
+          }
+          assert.equal(sticks.length % ex.sticking.length, 0, `${key} ${timeSig} must end on a full cycle`);
+          assert.equal(sticks.join(''), ex.sticking.repeat(sticks.length / ex.sticking.length));
+        }
+      }
+    }
+  }
+  const para = generateRhythm({ ...DEFAULT_SETTINGS, exercise: 'paradiddles', timeSig: '4/4', subdivision: '16th', bars: 1 });
+  assert.equal(para.length, 1);
+  assert.deepEqual(para[0].groups[0].sticking, ['R', 'L', 'R', 'R']);
+  assert.deepEqual(para[0].groups[0].accent, [true, false, false, false]);
+  const g5 = generateRhythm({ ...DEFAULT_SETTINGS, exercise: 'groups5', timeSig: '4/4', subdivision: '16th', bars: 1 });
+  assert.equal(g5.length, 5);
+});

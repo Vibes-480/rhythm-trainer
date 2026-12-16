@@ -455,6 +455,36 @@ async function tagNotes(page, noteSound) {
     assert.equal(await page.$$eval('#r-presets option', (o) => o.filter((x) => x.value.startsWith('u')).length), 0);
   });
 
+  await test('rhythm: sticking presets show R/L under every note and accent groups', async (page) => {
+    await tab(page, 'rhythm');
+    await page.tap('#r-all');
+    const opts = await page.$$eval('#r-presets option', (o) => o.map((x) => [x.value, x.textContent]));
+    const val = (name) => opts.find(([, t]) => t.startsWith(name))[0];
+    const look = () => page.evaluate(() => ({
+      rows: document.querySelectorAll('#r-notation .nrow').length,
+      notes: document.querySelectorAll('#r-notation .vf-stavenote').length,
+      text: [...document.querySelectorAll('#r-notation svg text')].map((t) => t.textContent).filter((t) => t === 'R' || t === 'L').join(''),
+    }));
+    await page.selectOption('#r-presets', val('Paradiddles'));
+    assert.equal(await page.inputValue('#r-exercise'), 'paradiddles');
+    let v = await look();
+    assert.equal(v.notes, 16);
+    assert.equal(v.text, 'RLRRLRLL'.repeat(2));
+    await page.selectOption('#r-presets', val('Groups of 5'));
+    v = await look();
+    assert.equal(v.rows, 5);
+    assert.equal(v.text, 'RLRLL'.repeat(16));
+    for (const name of ['Singles', 'Doubles', 'Groups of 3']) {
+      await page.selectOption('#r-presets', val(name));
+      v = await look();
+      assert.ok(v.notes > 0 && v.text.length === v.notes, name);
+    }
+    await page.selectOption('#r-presets', 'b0');
+    assert.equal(await page.inputValue('#r-exercise'), 'off');
+    assert.equal((await look()).text, '');
+    assert.deepEqual(page.errors, []);
+  });
+
   await test('play-along: perfect taps score 100% with a full streak', async (page) => {
     await tab(page, 'rhythm');
     await page.evaluate(async () => {

@@ -1,4 +1,4 @@
-import { generateRhythm, generateBar, TIME_SIGNATURES } from './rhythm.js';
+import { generateRhythm, generateBar, TIME_SIGNATURES, EXERCISES } from './rhythm.js';
 import { renderRow, barMinWidth, setNoteClass, rowLayout } from './notation.js';
 import { state, set, on, save, refresh } from './store.js';
 import { scheduler, claim, release, isOwner } from './transport.js';
@@ -11,7 +11,9 @@ const $ = (id) => document.getElementById(id);
 const gen = () => state.gen;
 
 // Settings that change what is generated (others only affect playback).
-const REGEN_KEYS = ['bars', 'complexity', 'timeSig', 'subdivision', 'triplets', 'ghostNotes', 'accents', 'space'];
+const REGEN_KEYS = ['bars', 'complexity', 'timeSig', 'subdivision', 'triplets', 'ghostNotes', 'accents', 'space', 'exercise'];
+
+const EXERCISE_PRESET = { subdivision: '16th', timeSig: '4/4', triplets: false, swing: 50, bpm: 80 };
 
 export const BUILTIN_PRESETS = [
   { name: 'Beginner: quarters & 8ths', settings: { complexity: 2, subdivision: '8th', timeSig: '4/4', triplets: false, ghostNotes: false, accents: false, swing: 50, space: 10, bpm: 80, bars: 2 } },
@@ -21,6 +23,11 @@ export const BUILTIN_PRESETS = [
   { name: '6/8 groove', settings: { complexity: 4, subdivision: '16th', timeSig: '6/8', triplets: false, ghostNotes: false, accents: false, swing: 50, space: 15, bpm: 150, bars: 2 } },
   { name: 'Odd meter 7/8', settings: { complexity: 5, subdivision: '8th', timeSig: '7/8', triplets: false, ghostNotes: false, accents: false, swing: 50, space: 10, bpm: 180, bars: 2 } },
   { name: 'Syncopation workout', settings: { complexity: 9, subdivision: '16th', timeSig: '4/4', triplets: false, ghostNotes: false, accents: false, swing: 50, space: 30, bpm: 70, bars: 2 } },
+  { name: 'Singles (RLRL)', settings: { ...EXERCISE_PRESET, exercise: 'singles', bars: 1 } },
+  { name: 'Doubles (RRLL)', settings: { ...EXERCISE_PRESET, exercise: 'doubles', bars: 1 } },
+  { name: 'Paradiddles (RLRR LRLL)', settings: { ...EXERCISE_PRESET, exercise: 'paradiddles', bars: 1 } },
+  { name: 'Groups of 3 (RLL)', settings: { ...EXERCISE_PRESET, exercise: 'groups3', bars: 1 } },
+  { name: 'Groups of 5 (RLRLL)', settings: { ...EXERCISE_PRESET, exercise: 'groups5', bars: 1 } },
 ];
 
 let rhythm = null;
@@ -314,6 +321,8 @@ function showMode() {
   const hints = [];
   if (readingOn) hints.push('Reading Mode: new bars keep coming until you stop.');
   if (gen().playAlong) hints.push('Play Along: after the count-in, tap the big pad in time with the notes.');
+  const ex = EXERCISES[gen().exercise];
+  if (ex && !readingOn) hints.push(`${ex.name}: play the sticking under each note, louder on the accents. Turn it off under All → Exercise.`);
   if (!hints.length) hints.push('Tap play to hear the rhythm, or the arrow button for a new one.');
   $('r-hint').textContent = hints.join(' ');
 }
@@ -350,10 +359,11 @@ function applyPreset(value) {
   const list = value[0] === 'b' ? BUILTIN_PRESETS : state.presets;
   const p = list[Number(value.slice(1))];
   if (!p) return;
-  Object.assign(state.gen, p.settings);
+  Object.assign(state.gen, { exercise: 'off' }, p.settings);
   save();
   refresh();
   newRhythm();
+  showMode();
   toast(`Preset: ${p.name}`);
 }
 
@@ -403,7 +413,10 @@ export function onShow() {
 export function init() {
   $('r-timesig').innerHTML = TIME_SIGNATURES.map((t) => `<option value="${t}">${t}</option>`).join('');
   $('r-complexity-select').innerHTML = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">Level ${i + 1}</option>`).join('');
+  $('r-exercise').innerHTML = '<option value="off">Random rhythms</option>'
+    + Object.entries(EXERCISES).map(([k, e]) => `<option value="${k}">${e.name} (${e.sticking})</option>`).join('');
   refresh('gen.timeSig');
+  refresh('gen.exercise');
   refresh('gen.complexity');
   renderPresets();
   $('r-new').addEventListener('click', newRhythm);
@@ -427,6 +440,7 @@ export function init() {
       } else if (rhythm) newRhythm();
     }
     if (key === 'bpm' && session) scheduler.setBpm(gen().bpm);
+    if (key === 'exercise') showMode();
   });
   let resizeTimer = null;
   window.addEventListener('resize', () => {

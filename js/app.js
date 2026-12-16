@@ -5,7 +5,7 @@ import * as rhythmUi from './rhythm-ui.js';
 import * as settings from './settings.js';
 import { initSheets } from './ui.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 const tabs = { rhythm: rhythmUi, metronome, menu: settings };
 
